@@ -4,8 +4,11 @@
 # Reverse proxy configuration for x86_64 / ARM64 Homelab self-hosting.
 # Set RENDEZVOUS_HOST and RELAY_HOST in your environment or .env file.
 {
-	# UDP 443 is mapped directly to totaldrop-relay for address discovery,
-	# so Caddy serves HTTP/1.1 and HTTP/2 over TCP 443 only.
+	# Keep Caddy's unauthenticated Admin API off under network_mode: host,
+	# and leave access logging disabled (zero-log policy).
+	admin off
+	# UDP 443 is reserved for totaldrop-relay address discovery (via host
+	# UDP 443 -> 4430 redirect), so Caddy serves HTTP/1.1 and HTTP/2 over TCP 443 only.
 	servers {
 		protocols h1 h2
 	}
@@ -14,7 +17,11 @@
 {$RENDEZVOUS_HOST:rendezvous.localhost} {
 	@ws path /v0/allocate /v0/mailbox/*
 	handle @ws {
-		reverse_proxy rendezvous:4000
+		# With global trusted_proxies unset, Caddy's reverse_proxy overwrites
+		# any untrusted client X-Forwarded-For header with the direct TCP peer IP.
+		# Per-client rate limiting activates once upstream totaldrop#821
+		# (--trusted-proxy, X-Forwarded-For only) is synced into totaldrop-rendezvous.
+		reverse_proxy 127.0.0.1:4000
 	}
 	handle {
 		respond "TotalDrop rendezvous server" 200
@@ -28,7 +35,7 @@
 {$RELAY_HOST:relay.localhost} {
 	@relay path /v0/relay /v0/relay/*
 	handle @relay {
-		reverse_proxy relay:4100
+		reverse_proxy 127.0.0.1:4100
 	}
 	handle {
 		respond "TotalDrop relay" 200
