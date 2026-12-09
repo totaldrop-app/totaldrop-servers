@@ -46,6 +46,8 @@ jobs:
         run: node --check rust-shared/tools/probe.mjs
       - name: Verify Cloudflare Worker deploy triggers stay aligned
         run: node --test tools/test-deploy-triggers.mjs
+      - name: Run homelab, container, lockfile, and workflow hardening tests
+        run: node --test tools/test-servers-hardening.mjs
 
   rust-servers:
     name: Rust servers (${{ matrix.os }})

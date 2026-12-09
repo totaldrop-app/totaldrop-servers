@@ -18,7 +18,15 @@ services:
       target: rendezvous
     image: totaldrop-rendezvous:amd64
     platform: linux/amd64
-    command: ["0.0.0.0:4000"]
+    # Bind strictly to loopback behind Caddy. With global trusted_proxies unset,
+    # Caddy overwrites untrusted client X-Forwarded-For with the direct TCP peer
+    # IP. Until upstream totaldrop#821 (--trusted-proxy, X-Forwarded-For only)
+    # is synced into totaldrop-rendezvous, proxied clients share the 127.0.0.1
+    # rate-limit bucket. Under network_mode: host, trusting 127.0.0.1/::1 lets
+    # any local host process pick its rate-limit bucket via X-Forwarded-For
+    # (acceptable for a dedicated single-tenant homelab).
+    command: ["127.0.0.1:4000"]
+    network_mode: host
     user: "65532:65532"
     read_only: true
     cap_drop:
@@ -28,8 +36,6 @@ services:
     pids_limit: 128
     mem_limit: 256m
     restart: unless-stopped
-    networks:
-      - internal
 
   relay:
     build:
@@ -38,7 +44,14 @@ services:
       target: relay
     image: totaldrop-relay:amd64
     platform: linux/amd64
-    command: ["0.0.0.0:4100", "0.0.0.0:4430"]
+    # Host networking avoids Docker bridge NAT masquerading so UDP STUN address
+    # discovery sees real client source addresses and ports. Because the container
+    # runs as non-root UID 65532 (where cap_add: NET_BIND_SERVICE does not grant
+    # effective/ambient capabilities), bind unprivileged 4430/udp and redirect
+    # host UDP 443 -> 4430 via nft/iptables (or set host sysctl
+    # net.ipv4.ip_unprivileged_port_start=443 if binding 0.0.0.0:443 directly).
+    command: ["127.0.0.1:4100", "0.0.0.0:4430"]
+    network_mode: host
     user: "65532:65532"
     read_only: true
     cap_drop:
@@ -47,43 +60,32 @@ services:
       - no-new-privileges:true
     pids_limit: 128
     mem_limit: 512m
-    ports:
-      # Address discovery probes the relay's public UDP 443 port; mapping host
-      # 443/udp to unprivileged 4430/udp avoids granting CAP_NET_BIND_SERVICE.
-      - "443:4430/udp"
     restart: unless-stopped
-    networks:
-      - internal
 
   caddy:
-    image: docker.io/library/caddy:2.9-alpine
+    image: docker.io/library/caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     platform: linux/amd64
+    network_mode: host
     environment:
       RENDEZVOUS_HOST: "${RENDEZVOUS_HOST:-rendezvous.localhost}"
       RELAY_HOST: "${RELAY_HOST:-relay.localhost}"
-    ports:
-      - "80:80/tcp"
-      - "443:443/tcp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    read_only: true
     cap_drop:
       - ALL
     cap_add:
       - NET_BIND_SERVICE
     security_opt:
       - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 256m
     depends_on:
       - rendezvous
       - relay
     restart: unless-stopped
-    networks:
-      - internal
-
-networks:
-  internal:
-    driver: bridge
 
 volumes:
   caddy_data:
