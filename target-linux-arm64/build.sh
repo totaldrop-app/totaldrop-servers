@@ -57,9 +57,6 @@ if [[ "${HOST_ARCH}" != "aarch64" && "${HOST_ARCH}" != "arm64" ]]; then
     if command -v aarch64-linux-musl-gcc >/dev/null 2>&1; then
       export CC_aarch64_unknown_linux_musl=aarch64-linux-musl-gcc
       export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-musl-gcc
-    elif command -v clang >/dev/null 2>&1 && command -v aarch64-linux-gnu-gcc >/dev/null 2>&1; then
-      export CC_aarch64_unknown_linux_musl=clang
-      export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc
     else
       echo "error: cross-compiling to ${TARGET} requires aarch64-linux-musl-gcc on ${HOST_ARCH}." >&2
       exit 1
@@ -74,10 +71,11 @@ cargo build \
   -p totaldrop-rendezvous \
   -p totaldrop-relay
 
+TARGET_DIR="${CARGO_TARGET_DIR:-${REPO_ROOT}/target}"
 OUT_DIR="${REPO_ROOT}/dist/linux-arm64/${TARGET}"
 mkdir -p "${OUT_DIR}"
-install -m 0755 "${REPO_ROOT}/target/${TARGET}/release/totaldrop-rendezvous" "${OUT_DIR}/totaldrop-rendezvous"
-install -m 0755 "${REPO_ROOT}/target/${TARGET}/release/totaldrop-relay" "${OUT_DIR}/totaldrop-relay"
+install -m 0755 "${TARGET_DIR}/${TARGET}/release/totaldrop-rendezvous" "${OUT_DIR}/totaldrop-rendezvous"
+install -m 0755 "${TARGET_DIR}/${TARGET}/release/totaldrop-relay" "${OUT_DIR}/totaldrop-relay"
 
 (
   cd "${OUT_DIR}"

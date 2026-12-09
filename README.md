@@ -1,6 +1,6 @@
 # TotalDrop Servers (`totaldrop-servers`)
 
-Standalone server and edge-worker repository for [TotalDrop](https://totaldrop.app), synced with upstream commit `ebe2b19`. This repository packages both production Cloudflare Workers and self-hostable Rust daemons, together with isolated per-architecture Linux systemd and NAS/Homelab OCI deployment units.
+Standalone server and edge-worker repository for [TotalDrop](https://totaldrop.app), synced from upstream `ebe2b19` plus rendezvous `#447` graceful close/drain parity. This repository packages both production Cloudflare Workers and self-hostable Rust daemons, together with isolated per-architecture Linux systemd and NAS/Homelab OCI deployment units.
 
 All rendezvous and relay implementations are zero-log, keep state strictly in memory or ephemeral per-transfer objects, reject browser WebSockets carrying an `Origin` header with HTTP `403` (`#450`), and never inspect end-to-end encrypted payloads.
 
@@ -21,6 +21,7 @@ totaldrop-servers/
   tools/
     check-spdx.sh                      Verifies SPDX headers on all tracked source files
     test-deploy-triggers.mjs           Verifies Cloudflare Worker deploy trigger alignment
+    test-servers-hardening.mjs         Verifies OCI homelab, lockfile, and CI hardening invariants
   target-linux-x86_64/
     build.sh                           Builds x86_64-unknown-linux-gnu / x86_64-unknown-linux-musl binaries
     totaldrop-rendezvous.service       Hardened x86_64 systemd unit (DynamicUser, ProtectSystem=strict)
@@ -84,7 +85,7 @@ Requires Node.js `22.18+` (`24 LTS` in CI with native TypeScript test execution)
 (cd cloudflare-rendezvous && npm ci --ignore-scripts && npm run check && npm test)
 (cd cloudflare-relay && npm ci --ignore-scripts && npm run check && npm test)
 node --check rust-shared/tools/probe.mjs
-node --test tools/test-deploy-triggers.mjs
+node --test tools/test-deploy-triggers.mjs tools/test-servers-hardening.mjs
 ```
 
 Automatic Cloudflare Worker deploys (`.github/workflows/deploy-workers.yml`) trigger only on runtime-relevant files (`src/**`, `wrangler.jsonc`, `tsconfig.json`, and `rust-shared/tools/probe.mjs`). Changes limited to `devDependencies` (such as `wrangler`), unit tests, or docs do not queue automatic deploys; because a `wrangler` bump can update its bundler (`esbuild`), it takes effect on the next runtime change or immediately via manual `workflow_dispatch`.
@@ -116,7 +117,7 @@ Every service runs under `DynamicUser=yes`, `NoNewPrivileges=yes`, `ProtectSyste
 
 ### 2. Homelab & NAS OCI Containers (`x86_64` and `arm64`)
 
-Multi-stage `Containerfile`s compile static `musl` binaries and package them into zero-shell `FROM scratch` per-service targets (`rendezvous` and `relay`) as well as a combined `distroless/static-debian12:nonroot` runtime image (`UID/GID 65532:65532`, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`):
+Multi-stage `Containerfile`s compile static `musl` binaries and package them into zero-shell `FROM scratch` per-service targets (`rendezvous` and `relay`) as well as a combined `distroless/static-debian13:nonroot` runtime image (`UID/GID 65532:65532`, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`):
 
 ```bash
 # Synology DSM / Unraid / TrueNAS SCALE / x86_64 Homelab
@@ -127,6 +128,9 @@ RENDEZVOUS_HOST=rendezvous.example.org RELAY_HOST=relay.example.org \
 RENDEZVOUS_HOST=rendezvous.example.org RELAY_HOST=relay.example.org \
   docker compose -f target-linux-arm64/oci-homelab/compose.yaml up -d --build
 ```
+
+- **UDP 443 STUN discovery with non-root `relay`:** `relay` uses `network_mode: host` (so Docker bridge NAT does not rewrite client UDP source ports) and binds unprivileged `0.0.0.0:4430/udp` as `65532:65532` with zero Linux capabilities. Redirect host UDP `443 -> 4430` via `nft` (`inet` nat prerouting) or `iptables` (for example `iptables -t nat -A PREROUTING -p udp --dport 443 -j REDIRECT --to-port 4430`, plus a dual-stack bind/redirect if serving IPv6 UDP discovery), or lower `sysctl net.ipv4.ip_unprivileged_port_start=443` if you prefer binding `0.0.0.0:443` directly.
+- **Host-networking loopback caveat & `X-Forwarded-For` contract:** Caddy disables its Admin API (`admin off`), leaves access logs off, terminates TLS (`protocols h1 h2`, leaving UDP 443 free for `relay`), and — with global `trusted_proxies` unset — overwrites untrusted client `X-Forwarded-For` headers with the direct TCP peer IP when proxying to `127.0.0.1:4000` (`X-Real-IP` is not used, matching upstream `totaldrop#821`). Until upstream `totaldrop#821` (`--trusted-proxy`) is synced into `totaldrop-rendezvous`, proxied clients share the `127.0.0.1` rate-limit bucket; once enabled under `network_mode: host`, trusting loopback (`127.0.0.1`/`::1`) allows any local process on the same host to choose its rate-limit bucket via `X-Forwarded-For` — acceptable for a dedicated single-tenant homelab, not for untrusted multi-tenant hosts.
 
 ## Licensing
 
