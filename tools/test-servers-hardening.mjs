@@ -61,7 +61,7 @@ for (const arch of ["target-linux-x86_64", "target-linux-arm64"]) {
     const rendezvousSvc = extractComposeService(composeActive, "rendezvous");
     const relaySvc = extractComposeService(composeActive, "relay");
     const caddySvc = extractComposeService(composeActive, "caddy");
-    assert.match(rendezvousSvc, /command:\s*\["127\.0\.0\.1:4000",\s*"--trusted-proxy",\s*"127\.0\.0\.1"\]/);
+    assert.match(rendezvousSvc, /^\s*command:\s*\["127\.0\.0\.1:4000",\s*"--trusted-proxy",\s*"127\.0\.0\.1"\]\s*$/m);
     assert.doesNotMatch(composeActive, /TOTALDROP_TRUSTED_PROXIES/);
     assert.doesNotMatch(relaySvc, /--trusted-proxy/);
     assert.doesNotMatch(caddySvc, /--trusted-proxy/);
