@@ -18,14 +18,12 @@ services:
       target: rendezvous
     image: totaldrop-rendezvous:amd64
     platform: linux/amd64
-    # Bind strictly to loopback behind Caddy. With global trusted_proxies unset,
-    # Caddy overwrites untrusted client X-Forwarded-For with the direct TCP peer
-    # IP. Until upstream totaldrop#821 (--trusted-proxy, X-Forwarded-For only)
-    # is synced into totaldrop-rendezvous, proxied clients share the 127.0.0.1
-    # rate-limit bucket. Under network_mode: host, trusting 127.0.0.1/::1 lets
-    # any local host process pick its rate-limit bucket via X-Forwarded-For
-    # (acceptable for a dedicated single-tenant homelab).
-    command: ["127.0.0.1:4000"]
+    # Bind strictly to loopback behind the bundled Caddy reverse proxy (which
+    # overwrites untrusted client X-Forwarded-For with the direct TCP peer IP).
+    # Under network_mode: host, --trusted-proxy 127.0.0.1 lets any local host
+    # process pick its rate-limit bucket via X-Forwarded-For (suitable only for
+    # dedicated single-tenant homelabs; remove it on multi-tenant hosts).
+    command: ["127.0.0.1:4000", "--trusted-proxy", "127.0.0.1"]
     network_mode: host
     user: "65532:65532"
     read_only: true

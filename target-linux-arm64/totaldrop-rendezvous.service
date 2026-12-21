@@ -9,6 +9,10 @@ Wants=network-online.target
 
 [Service]
 # Listens on loopback behind a TLS 1.3 reverse proxy (such as Caddy).
+# Proxy header trust is disabled by default. On a dedicated single-tenant host
+# behind a reverse proxy that overwrites client-supplied X-Forwarded-For, opt in
+# by appending `--trusted-proxy 127.0.0.1` or setting:
+#   Environment=TOTALDROP_TRUSTED_PROXIES=127.0.0.1
 ExecStart=/usr/local/bin/totaldrop-rendezvous 127.0.0.1:4000
 DynamicUser=yes
 CapabilityBoundingSet=

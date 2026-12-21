@@ -19,8 +19,8 @@
 	handle @ws {
 		# With global trusted_proxies unset, Caddy's reverse_proxy overwrites
 		# any untrusted client X-Forwarded-For header with the direct TCP peer IP.
-		# Per-client rate limiting activates once upstream totaldrop#821
-		# (--trusted-proxy, X-Forwarded-For only) is synced into totaldrop-rendezvous.
+		# totaldrop-rendezvous (--trusted-proxy 127.0.0.1 in compose.yaml) extracts
+		# the rightmost untrusted X-Forwarded-For hop for per-client rate limiting.
 		reverse_proxy 127.0.0.1:4000
 	}
 	handle {
