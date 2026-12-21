@@ -49,18 +49,22 @@ for (const arch of ["target-linux-x86_64", "target-linux-arm64"]) {
 
     // Compose must use host networking (no bridge NAT breaking UDP STUN),
     // keep non-root relay on unprivileged UDP 4430 without dead NET_BIND_SERVICE,
+    // enable --trusted-proxy 127.0.0.1 solely on rendezvous behind bundled Caddy,
     // and match upstream totaldrop-rendezvous CLI flags.
     const composeActive = compose.replace(/^\s*#.*$/gm, "");
     assert.doesNotMatch(composeActive, /driver:\s*bridge/);
     assert.equal((composeActive.match(/network_mode:\s*host/g) || []).length, 3);
-    assert.match(composeActive, /command:\s*\["127\.0\.0\.1:4000"\]/);
-    assert.doesNotMatch(composeActive, /--trusted-proxy/);
     assert.match(composeActive, /command:\s*\["127\.0\.0\.1:4100",\s*"0\.0\.0\.0:4430"\]/);
     assert.doesNotMatch(composeActive, /"0\.0\.0\.0:443"/);
     // NET_BIND_SERVICE must be granted strictly to caddy, never to non-root rendezvous/relay.
+    // --trusted-proxy 127.0.0.1 must be set strictly on rendezvous behind bundled Caddy.
     const rendezvousSvc = extractComposeService(composeActive, "rendezvous");
     const relaySvc = extractComposeService(composeActive, "relay");
     const caddySvc = extractComposeService(composeActive, "caddy");
+    assert.match(rendezvousSvc, /command:\s*\["127\.0\.0\.1:4000",\s*"--trusted-proxy",\s*"127\.0\.0\.1"\]/);
+    assert.doesNotMatch(composeActive, /TOTALDROP_TRUSTED_PROXIES/);
+    assert.doesNotMatch(relaySvc, /--trusted-proxy/);
+    assert.doesNotMatch(caddySvc, /--trusted-proxy/);
     assert.doesNotMatch(rendezvousSvc, /NET_BIND_SERVICE/);
     assert.doesNotMatch(relaySvc, /NET_BIND_SERVICE/);
     assert.match(caddySvc, /NET_BIND_SERVICE/);
@@ -77,9 +81,18 @@ for (const arch of ["target-linux-x86_64", "target-linux-arm64"]) {
     assert.doesNotMatch(caddyActive, /X-Real-IP/i);
     assert.doesNotMatch(caddyActive, /\btrusted_proxies\b/);
 
+    // Standalone systemd unit must keep --trusted-proxy disabled by default.
+    const unit = readFileSync(join(root, arch, "totaldrop-rendezvous.service"), "utf8");
+    const unitActive = unit.replace(/^\s*#.*$/gm, "");
+    assert.match(unitActive, /^ExecStart=\/usr\/local\/bin\/totaldrop-rendezvous 127\.0\.0\.1:4000$/m);
+    assert.doesNotMatch(unitActive, /--trusted-proxy|TOTALDROP_TRUSTED_PROXIES/);
+
     // Containerfile must not use EOL bookworm/debian12, must keep unprivileged 4430/udp,
+    // must keep standalone rendezvous CMD default-off in both stages (no --trusted-proxy baked in),
     // and must digest-pin every external base image.
     assert.doesNotMatch(container, /bookworm|debian12/);
+    assert.equal((container.match(/^CMD \["127\.0\.0\.1:4000"\]$/gm) || []).length, 2);
+    assert.doesNotMatch(container, /--trusted-proxy|TOTALDROP_TRUSTED_PROXIES/);
     assert.match(container, /EXPOSE 4100\/tcp 4430\/udp/);
     assert.match(container, /CMD \["127\.0\.0\.1:4100", "0\.0\.0\.0:4430"\]/);
     assert.match(container, /rust:1\.99\.1-slim-trixie@sha256:[0-9a-f]{64}/);
