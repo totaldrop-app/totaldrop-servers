@@ -114,6 +114,7 @@ jobs:
       cancel-in-progress: false
     env:
       WRANGLER_SEND_METRICS: "false"
+      TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -122,7 +123,7 @@ jobs:
         with:
           node-version: "24"
       - name: Install locked Wrangler
-        run: npm ci --ignore-scripts --prefix "cloudflare-${{ matrix.target }}"
+        run: npm ci --ignore-scripts --prefix "cloudflare-$TARGET"
       - name: Deploy Worker
         working-directory: cloudflare-${{ matrix.target }}
         env:
@@ -130,4 +131,4 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: ./node_modules/.bin/wrangler deploy --message "$GITHUB_SHA"
       - name: Post-deploy health probe
-        run: node rust-shared/tools/probe.mjs "${{ matrix.target }}"
+        run: node rust-shared/tools/probe.mjs "$TARGET"
