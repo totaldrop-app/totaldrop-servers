@@ -1,0 +1,36 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 3
+    groups:
+      rust-dependencies:
+        patterns: ["*"]
+  # @types/node follows the Node major CI runs on; bump it with Node upgrades.
+  - package-ecosystem: npm
+    directories:
+      - /cloudflare-rendezvous
+      - /cloudflare-relay
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 3
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+  # Actions are pinned to commit SHAs; Dependabot keeps SHA and version comments current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ["*"]
