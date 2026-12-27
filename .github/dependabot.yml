@@ -1,28 +1,23 @@
+# SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
 version: 2
 updates:
-  - package-ecosystem: cargo
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 3
-    groups:
-      rust-dependencies:
-        patterns: ["*"]
-  # @types/node follows the Node major CI runs on; bump it with Node upgrades.
-  - package-ecosystem: npm
-    directories:
-      - /cloudflare-rendezvous
-      - /cloudflare-relay
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 3
-    ignore:
-      - dependency-name: "@types/node"
-        update-types: ["version-update:semver-major"]
+  # Cargo and npm version updates are deferred until upstream totaldrop cutover
+  # completes: totaldrop-servers is still synced from totaldrop-app/totaldrop, so
+  # bumps here would duplicate review and risk overwrite on resync. Security
+  # advisories remain covered by CI cargo-deny and Dependabot alerts.
+  #
+  # When re-enabling after cutover:
+  # - Add cargo (directory: /, group rust-dependencies)
+  # - Add npm (directories: [/cloudflare-rendezvous, /cloudflare-relay]) with
+  #   `group-by: dependency-name` so both Workers move together and ignore
+  #   `@types/node` semver-major bumps.
+  # - Container digests in target-linux-{x86_64,arm64}/oci-homelab/
+  #   (Containerfile and compose.yaml) are currently updated by hand;
+  #   test-servers-hardening.mjs pins the rust:1.99.1-slim-trixie and
+  #   caddy:2.11-alpine tags.
+  #
   # Actions are pinned to commit SHAs; Dependabot keeps SHA and version comments current.
   - package-ecosystem: github-actions
     directory: /
