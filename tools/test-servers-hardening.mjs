@@ -110,12 +110,12 @@ test("target-linux-arm64/build.sh does not fall back to glibc linker for --musl"
   assert.doesNotMatch(script, /CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc/);
 });
 
-test("Cloudflare Workers lock wrangler@4.171.0 with ws >= 8.23.1 + sha512 and deploy uses local binary", () => {
+test("Cloudflare Workers lock wrangler >= 4.171.0 (manifest matches lockfile) with ws >= 8.23.1 + sha512 and deploy uses local binary", () => {
   for (const dir of ["cloudflare-rendezvous", "cloudflare-relay"]) {
     const pkg = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
-    assert.equal(pkg.devDependencies.wrangler, "4.171.0");
+    assert.ok(semverGte(pkg.devDependencies.wrangler, "4.171.0"), `${dir} wrangler must be >= 4.171.0`);
     const lock = JSON.parse(readFileSync(join(root, dir, "package-lock.json"), "utf8"));
-    assert.equal(lock.packages["node_modules/wrangler"]?.version, "4.171.0");
+    assert.equal(lock.packages["node_modules/wrangler"]?.version, pkg.devDependencies.wrangler);
     const wsEntries = Object.entries(lock.packages).filter(
       ([name]) => name === "node_modules/ws" || name.endsWith("/node_modules/ws"),
     );
