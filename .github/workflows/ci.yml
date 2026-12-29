@@ -42,8 +42,18 @@ jobs:
           npm ci --ignore-scripts
           npm run check
           npm test
+      - name: Install, check, and test cloudflare-mail
+        working-directory: cloudflare-mail
+        run: |
+          npm ci --ignore-scripts
+          npm run check
+          npm test
       - name: Verify deploy health probe syntax
         run: node --check rust-shared/tools/probe.mjs
+      - name: Verify relay edge rate-limit rule parser and README
+        run: |
+          node --test rust-shared/tools/test-relay-ratelimit.mjs
+          node rust-shared/tools/check-relay-ratelimit.mjs
       - name: Verify Cloudflare Worker deploy triggers stay aligned
         run: node --test tools/test-deploy-triggers.mjs
       - name: Run homelab, container, lockfile, and workflow hardening tests
@@ -72,6 +82,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Run workspace tests
         run: cargo test --workspace --locked
+      - name: Verify fuzz harness lockfile and compilation
+        if: runner.arch == 'X64'
+        working-directory: fuzz
+        run: cargo check --bins --locked
       - name: Build native x86_64 Linux binaries
         if: runner.arch == 'X64'
         run: ./target-linux-x86_64/build.sh --gnu

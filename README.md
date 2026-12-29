@@ -16,7 +16,7 @@
 
 </div>
 
-Standalone server and edge-worker repository for [TotalDrop](https://totaldrop.app), synced from upstream `ebe2b19` plus rendezvous `#447` graceful close/drain parity and `#814`/`#821` opt-in `--trusted-proxy` rate limiting. This repository packages both production Cloudflare Workers and self-hostable Rust daemons, together with isolated per-architecture Linux systemd and NAS/Homelab OCI deployment units.
+Standalone server and edge-worker repository for [TotalDrop](https://totaldrop.app), reconciled with `totaldrop-app/totaldrop` (`server/*` and `crates/totaldrop-proto`, including `#768` / ADR 0027 CBOR/DoS hardening, `mail-worker`, and `fuzz/resolve_client_ip`). Automatic deploys stay gated behind `CLOUDFLARE_DEPLOY_ENABLED=true`; `totaldrop-app/totaldrop` remains the active production deploy source until cutover. This repository packages both production Cloudflare Workers and self-hostable Rust daemons, together with isolated per-architecture Linux systemd and NAS/Homelab OCI deployment units.
 
 All rendezvous and relay implementations are zero-log, keep state strictly in memory or ephemeral per-transfer objects, reject browser WebSockets carrying an `Origin` header with HTTP `403` (`#450`), and never inspect end-to-end encrypted payloads.
 
@@ -30,10 +30,13 @@ totaldrop-servers/
     totaldrop-proto/                   Wire framing, CBOR rules, transfer codes, relay framing, STUN/PCP/PMP
   cloudflare-rendezvous/               Cloudflare Worker + Directory & Mailbox Durable Objects
   cloudflare-relay/                    Cloudflare Worker + Hibernatable Pair Durable Object
+  cloudflare-mail/                     Cloudflare Email Routing forwarder (invocation_logs: false)
+  fuzz/                                Standalone cargo-fuzz target for resolve_client_ip
   rust-shared/
     totaldrop-rendezvous/              Self-hosted Rust rendezvous server (WebSocket mailbox service)
     totaldrop-relay/                   Self-hosted Rust relay server (WebSocket datagram relay + UDP discovery)
     tools/probe.mjs                    Post-deploy health probe for rendezvous, relay, and site
+    tools/check-relay-ratelimit.mjs    Edge rate-limit README and Cloudflare rule parity check
   tools/
     check-spdx.sh                      Verifies SPDX headers on all tracked source files
     test-deploy-triggers.mjs           Verifies Cloudflare Worker deploy trigger alignment
@@ -78,7 +81,7 @@ totaldrop-servers/
 | `UDP :443` (Rust relay) | Authenticated STUN-style address discovery so peers learn their reflexive UDP address |
 
 - **Origin header rejection (`#450`):** Browser WebSocket upgrades with an `Origin` header are refused with HTTP `403`.
-- **Flow control and quotas:** Connections are bounded to 6 hours and 32 GiB; backpressure probes every 4 MiB bound unacknowledged buffered data per socket (32 MiB) and per key (64 MiB).
+- **Flow control and quotas (ADR 0027):** Each pair is bounded by a cumulative lifetime (`SESSION_TIME_MS`, default 6 hours) and cumulative byte budget (`SESSION_BYTES`, default 32 GiB) enforced across reconnections; backpressure probes every 4 MiB bound unacknowledged buffered data per socket (32 MiB) and per key (64 MiB).
 
 ## Development and Verification
 
@@ -90,6 +93,7 @@ Requires Rust `1.99` or newer (`edition = "2024"`, `unsafe_code = "forbid"`):
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+(cd fuzz && cargo check --bins --locked)
 ./tools/check-spdx.sh
 ```
 
@@ -100,7 +104,10 @@ Requires Node.js `22.18+` (`24 LTS` in CI with native TypeScript test execution)
 ```bash
 (cd cloudflare-rendezvous && npm ci --ignore-scripts && npm run check && npm test)
 (cd cloudflare-relay && npm ci --ignore-scripts && npm run check && npm test)
+(cd cloudflare-mail && npm ci --ignore-scripts && npm run check && npm test)
 node --check rust-shared/tools/probe.mjs
+node --test rust-shared/tools/test-relay-ratelimit.mjs
+node rust-shared/tools/check-relay-ratelimit.mjs
 node --test tools/test-deploy-triggers.mjs tools/test-servers-hardening.mjs
 ```
 
@@ -150,5 +157,5 @@ RENDEZVOUS_HOST=rendezvous.example.org RELAY_HOST=relay.example.org \
 
 ## Licensing
 
-- `rust-shared/totaldrop-rendezvous`, `rust-shared/totaldrop-relay`, `cloudflare-rendezvous`, `cloudflare-relay`, and deployment units: **AGPL-3.0-or-later** ([`LICENSES/AGPL-3.0-or-later.txt`](LICENSES/AGPL-3.0-or-later.txt)).
+- `rust-shared/totaldrop-rendezvous`, `rust-shared/totaldrop-relay`, `cloudflare-rendezvous`, `cloudflare-relay`, `cloudflare-mail`, `fuzz/`, and deployment units: **AGPL-3.0-or-later** ([`LICENSES/AGPL-3.0-or-later.txt`](LICENSES/AGPL-3.0-or-later.txt)).
 - `crates/totaldrop-proto`: **MIT OR Apache-2.0** ([`LICENSES/MIT.txt`](LICENSES/MIT.txt), [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt)).
