@@ -19,6 +19,11 @@ export { Pair };
 
 export interface Env {
   PAIR: DurableObjectNamespace<Pair>;
+  /** Overrides of the 32 GiB / 6 h pair limits (used in local tests via
+   * `wrangler dev --var` and reserved for activating ADR 0027's 2 GiB / 2 h
+   * hosted cap in `wrangler.jsonc` once a pre-flight client release ships). */
+  SESSION_BYTES?: string;
+  SESSION_TIME_MS?: string;
 }
 
 const PREFIX = "/v0/relay/";
@@ -37,7 +42,8 @@ export default {
       return new Response("TotalDrop relay", { status: upgrade ? 404 : 200 });
     }
     const name = url.pathname.slice(PREFIX.length);
-    if (!upgrade || !parsePairName(name)) return new Response(null, { status: 400 });
+    if (!upgrade) return new Response(null, { status: 400 });
+    if (!parsePairName(name)) return new Response("not found\n", { status: 404 });
     return env.PAIR.getByName(name).fetch(request);
   },
 } satisfies ExportedHandler<Env>;

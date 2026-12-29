@@ -111,7 +111,7 @@ test("target-linux-arm64/build.sh does not fall back to glibc linker for --musl"
 });
 
 test("Cloudflare Workers lock wrangler >= 4.171.0 (manifest matches lockfile) with ws >= 8.23.1 + sha512 and deploy uses local binary", () => {
-  for (const dir of ["cloudflare-rendezvous", "cloudflare-relay"]) {
+  for (const dir of ["cloudflare-rendezvous", "cloudflare-relay", "cloudflare-mail"]) {
     const pkg = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
     assert.ok(semverGte(pkg.devDependencies.wrangler, "4.171.0"), `${dir} wrangler must be >= 4.171.0`);
     const lock = JSON.parse(readFileSync(join(root, dir, "package-lock.json"), "utf8"));
@@ -140,4 +140,24 @@ test("Cloudflare Workers lock wrangler >= 4.171.0 (manifest matches lockfile) wi
 test("ci.yml gate uses always() so cancelled runs cannot skip the required check", () => {
   const ci = readFileSync(join(root, ".github", "workflows", "ci.yml"), "utf8");
   assert.match(ci, /  gate:\r?\n    name: CI\r?\n    if: always\(\)\r?\n/);
+});
+
+test("deploy-workers.yml gates push deploys and wrangler.jsonc disables logs and dev endpoints", () => {
+  const deployWf = readFileSync(join(root, ".github", "workflows", "deploy-workers.yml"), "utf8");
+  assert.match(deployWf, /vars\.CLOUDFLARE_DEPLOY_ENABLED == 'true'/);
+  assert.match(deployWf, /MAIL_FORWARD_TO/);
+  assert.match(deployWf, /0o600/);
+
+  for (const dir of ["cloudflare-rendezvous", "cloudflare-relay", "cloudflare-mail"]) {
+    const raw = readFileSync(join(root, dir, "wrangler.jsonc"), "utf8");
+    const stripped = raw.replace(/^\s*\/\/.*$/gm, "");
+    const cfg = JSON.parse(stripped);
+    assert.equal(cfg.workers_dev, false, `${dir} must set workers_dev: false`);
+    assert.equal(cfg.preview_urls, false, `${dir} must set preview_urls: false`);
+    if (dir === "cloudflare-mail") {
+      assert.equal(cfg.observability?.logs?.invocation_logs, false, "cloudflare-mail must disable invocation_logs");
+    } else {
+      assert.equal(cfg.observability?.enabled, false, `${dir} must disable observability`);
+    }
+  }
 });

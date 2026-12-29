@@ -40,9 +40,8 @@ Environment:
 
 Security note: trusting loopback (127.0.0.1 / ::1) allows any local process on
 the same host to choose its rate-limit bucket via X-Forwarded-For; use it only
-on dedicated single-tenant hosts and ensure the reverse proxy overwrites or
-sanitizes client-supplied X-Forwarded-For (append-only forwarding is unsafe
-when a client source IP can overlap a listed --trusted-proxy address).";
+on dedicated single-tenant hosts and ensure the reverse proxy overwrites
+client-supplied X-Forwarded-For or appends the real client IP on the right.";
 
 #[derive(Debug, PartialEq, Eq)]
 enum ParsedCli {

@@ -30,11 +30,17 @@ allow = [
 exceptions = [
     { allow = ["AGPL-3.0-or-later"], crate = "totaldrop-rendezvous" },
     { allow = ["AGPL-3.0-or-later"], crate = "totaldrop-relay" },
+    { allow = ["AGPL-3.0-or-later"], crate = "totaldrop-server-fuzz" },
+    # Fuzz-only LLVM libFuzzer runtime (`(MIT OR Apache-2.0) AND NCSA`),
+    # never shipped in any production binary.
+    { allow = ["NCSA"], crate = "libfuzzer-sys" },
 ]
 
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Required by fuzz/ path dependency without version number.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

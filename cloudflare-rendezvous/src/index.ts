@@ -35,7 +35,7 @@ function isUpgrade(request: Request): boolean {
 
 /** The bytes of a binary WebSocket message, whatever shape the runtime
  * delivers them in. Text messages and oversized frames are refused before
- * decoding (`MAX_CLIENT_MESSAGE`, totaldrop#677). */
+ * decoding (`MAX_CLIENT_MESSAGE`, #677). */
 async function binary(data: unknown): Promise<Uint8Array> {
   if (data instanceof ArrayBuffer) {
     if (data.byteLength > MAX_CLIENT_MESSAGE) throw new Error("message too large");
@@ -87,21 +87,31 @@ async function answer(env: Env, client: string, data: unknown): Promise<Uint8Arr
 
 async function allocate(env: Env, client: string): Promise<Response> {
   // Count the upgrade before accepting the socket so idle, malformed or
-  // non-allocate connections cannot bypass the per-client rate limit (totaldrop#677).
-  let allowed: boolean;
-  try {
-    allowed = await env.DIRECTORY.getByName("directory").admitAllocate(client);
-  } catch (e) {
-    return refuse((e as { overloaded?: unknown } | null)?.overloaded === true ? BUSY : FAILED);
-  }
-  if (!allowed) return refuse(TOO_MANY);
+  // non-allocate connections cannot bypass the per-client rate limit (#677).
+  const admitted = await withRetry(() =>
+    env.DIRECTORY.getByName("directory").admitAllocate(client),
+  );
+  if (!admitted.ok) return refuse(admitted.reason);
+  if (!admitted.value) return refuse(TOO_MANY);
   const pair = new WebSocketPair();
   const socket = pair[1];
   socket.accept();
   let answered = false;
   const timer = setTimeout(() => {
-    if (!answered) socket.close(1000, "timeout");
+    if (answered) return;
+    answered = true;
+    try {
+      socket.close(1000, "timeout");
+    } catch {
+      // Closed already.
+    }
   }, ALLOCATE_TIMEOUT);
+  const cleanup = () => {
+    answered = true;
+    clearTimeout(timer);
+  };
+  socket.addEventListener("close", cleanup);
+  socket.addEventListener("error", cleanup);
   socket.addEventListener("message", async (event) => {
     if (answered) return;
     answered = true;
@@ -173,7 +183,7 @@ export default {
     const m = /^\/v0\/mailbox\/([1-9][0-9]{0,9})$/.exec(url.pathname);
     if (m) {
       const n = Number(m[1]);
-      if (n > 0xffff_ffff) return refuse("unknown nameplate");
+      if (n > 0xffff_ffff) return new Response("not found\n", { status: 404 });
       return mailbox(env, client, n);
     }
     return new Response("not found\n", { status: 404 });

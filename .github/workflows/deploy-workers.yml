@@ -1,4 +1,4 @@
-# Deploys the Rendezvous and Relay Cloudflare Workers directly from
+# Deploys the Rendezvous, Relay, and Mail Cloudflare Workers directly from
 # totaldrop-servers/main once CI checks succeed and the protected `cloudflare`
 # environment approves the deployment.
 name: Deploy Cloudflare Workers
@@ -20,6 +20,9 @@ on:
       - cloudflare-relay/src/**
       - cloudflare-relay/wrangler.jsonc
       - cloudflare-relay/tsconfig.json
+      - cloudflare-mail/src/**
+      - cloudflare-mail/wrangler.jsonc
+      - cloudflare-mail/tsconfig.json
       - rust-shared/tools/probe.mjs
   workflow_dispatch:
     inputs:
@@ -27,7 +30,7 @@ on:
         description: Worker target to deploy from main
         type: choice
         required: true
-        options: [rendezvous, relay, both]
+        options: [rendezvous, relay, mail, both, all]
 
 permissions:
   contents: read
@@ -54,7 +57,9 @@ jobs:
             files=$(case $CHOSEN in
               rendezvous) echo cloudflare-rendezvous/src/ ;;
               relay) echo cloudflare-relay/src/ ;;
+              mail) echo cloudflare-mail/src/ ;;
               both) printf '%s\n' cloudflare-rendezvous/src/ cloudflare-relay/src/ ;;
+              all) printf '%s\n' cloudflare-rendezvous/src/ cloudflare-relay/src/ cloudflare-mail/src/ ;;
             esac)
           # A new branch or a force push has no usable "before"; deploy all.
           elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
@@ -62,11 +67,12 @@ jobs:
             # of a Worker still deploys that Worker.
             files=$(git -c core.quotePath=false diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA")
           else
-            files=$(printf '%s\n' cloudflare-rendezvous/src/ cloudflare-relay/src/)
+            files=$(printf '%s\n' cloudflare-rendezvous/src/ cloudflare-relay/src/ cloudflare-mail/src/)
           fi
           list=$(printf '%s\n' "$files" | awk '
             /^cloudflare-rendezvous\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/ { t["rendezvous"] = 1 }
             /^cloudflare-relay\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/      { t["relay"] = 1 }
+            /^cloudflare-mail\/(src\/|wrangler\.jsonc$|tsconfig\.json$)/       { t["mail"] = 1 }
             /^rust-shared\/tools\/probe\.mjs$/                                 { t["rendezvous"] = t["relay"] = 1 }
             END { s = ""; for (k in t) s = s (s ? "," : "") "\"" k "\""; print "[" s "]" }')
           echo "targets: $list"
@@ -91,10 +97,18 @@ jobs:
       - name: Check and test cloudflare-relay
         working-directory: cloudflare-relay
         run: npm ci --ignore-scripts && npm run check && npm test
+      - name: Check and test cloudflare-mail
+        working-directory: cloudflare-mail
+        run: npm ci --ignore-scripts && npm run check && npm test
       - name: Verify health probe syntax
         run: node --check rust-shared/tools/probe.mjs
       - name: Verify Cloudflare Worker deploy triggers stay aligned
         run: node --test tools/test-deploy-triggers.mjs
+      - name: Verify hardening and relay edge rate-limit rules
+        run: |
+          node --test tools/test-servers-hardening.mjs
+          node --test rust-shared/tools/test-relay-ratelimit.mjs
+          node rust-shared/tools/check-relay-ratelimit.mjs
 
   deploy:
     name: Deploy ${{ matrix.target }} Worker
@@ -125,10 +139,55 @@ jobs:
       - name: Install locked Wrangler
         run: npm ci --ignore-scripts --prefix "cloudflare-$TARGET"
       - name: Deploy Worker
+        if: matrix.target != 'mail'
         working-directory: cloudflare-${{ matrix.target }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: ./node_modules/.bin/wrangler deploy --message "$GITHUB_SHA"
+      - name: Deploy mail Worker
+        if: matrix.target == 'mail'
+        working-directory: cloudflare-mail
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          MAIL_FORWARD_TO: ${{ secrets.MAIL_FORWARD_TO }}
+        run: |
+          if [ -z "$MAIL_FORWARD_TO" ]; then
+            echo "::error::The cloudflare environment has no MAIL_FORWARD_TO secret."
+            exit 1
+          fi
+          node --input-type=module -e '
+            import { recipients } from "./src/forward.ts";
+            console.log(`forwarding to ${recipients(process.env.MAIL_FORWARD_TO).length} address(es)`);'
+          umask 077
+          secrets="$(mktemp "$RUNNER_TEMP/mail-secrets.XXXXXX.json")"
+          trap 'rm -f "$secrets"' EXIT INT TERM
+          node -e '
+            const fs = require("node:fs");
+            fs.writeFileSync(process.argv[1], JSON.stringify({ FORWARD_TO: process.env.MAIL_FORWARD_TO }), { mode: 0o600 });' "$secrets"
+          ./node_modules/.bin/wrangler deploy --message "$GITHUB_SHA" --secrets-file "$secrets"
       - name: Post-deploy health probe
+        if: matrix.target != 'mail'
         run: node rust-shared/tools/probe.mjs "$TARGET"
+      - name: Mail Worker setting
+        if: matrix.target == 'mail'
+        working-directory: cloudflare-mail
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          secret_json="$(./node_modules/.bin/wrangler secret list --format json)"
+          SECRET_JSON="$secret_json" node -e '
+            let parsed;
+            try {
+              parsed = JSON.parse(process.env.SECRET_JSON || "");
+            } catch {
+              console.error("::error::wrangler secret list did not return valid JSON");
+              process.exit(1);
+            }
+            if (!Array.isArray(parsed) || !parsed.some((x) => x && x.name === "FORWARD_TO")) {
+              console.error("::error::totaldrop-mail has no FORWARD_TO secret");
+              process.exit(1);
+            }
+            console.log("totaldrop-mail has FORWARD_TO");'

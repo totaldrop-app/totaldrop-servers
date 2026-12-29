@@ -9,7 +9,7 @@ import { decodeMap, encodeMap, type Value } from "./cbor";
 export const MAX_PHASE = 32;
 export const MAX_MAILBOX_BODY = 16 * 1024;
 /** Largest client frame accepted before CBOR decoding, matching the Rust
- * rendezvous server (`MAX_MAILBOX_BODY + 1024`, totaldrop#677). */
+ * rendezvous server (`MAX_MAILBOX_BODY + 1024`, #677). */
 export const MAX_CLIENT_MESSAGE = MAX_MAILBOX_BODY + 1024;
 
 export type Mood = "happy" | "lonely" | "scary";

@@ -21,6 +21,7 @@ const read = (rel) => readFileSync(new URL(rel, root), "utf8");
 const WORKERS = [
   { dir: "cloudflare-rendezvous", target: "rendezvous" },
   { dir: "cloudflare-relay", target: "relay" },
+  { dir: "cloudflare-mail", target: "mail" },
 ];
 
 function extractPushPaths(workflow) {
@@ -141,6 +142,7 @@ test("deploy-workers.yml targets awk selects exact targets for deployable files 
   const dispatchCases = {
     rendezvous: "cloudflare-rendezvous/src/",
     relay: "cloudflare-relay/src/",
+    mail: "cloudflare-mail/src/",
   };
   for (const [target, sentinel] of Object.entries(dispatchCases)) {
     assert.ok(
@@ -154,10 +156,14 @@ test("deploy-workers.yml targets awk selects exact targets for deployable files 
     "workflow_dispatch case for both must emit both Worker src sentinels",
   );
   assert.ok(
-    workflow.includes("files=$(printf '%s\\n' cloudflare-rendezvous/src/ cloudflare-relay/src/)"),
-    "unknown-base fallback must emit both Worker src sentinels",
+    workflow.includes("all) printf '%s\\n' cloudflare-rendezvous/src/ cloudflare-relay/src/ cloudflare-mail/src/ ;;"),
+    "workflow_dispatch case for all must emit all three Worker src sentinels",
   );
-  assert.deepEqual(runDeployAwk(awkScript, Object.values(dispatchCases)), ["relay", "rendezvous"]);
+  assert.ok(
+    workflow.includes("files=$(printf '%s\\n' cloudflare-rendezvous/src/ cloudflare-relay/src/ cloudflare-mail/src/)"),
+    "unknown-base fallback must emit all three Worker src sentinels",
+  );
+  assert.deepEqual(runDeployAwk(awkScript, Object.values(dispatchCases)), ["mail", "relay", "rendezvous"]);
 });
 
 test("ci.yml and deploy-workers.yml always run this lockstep test, including on deploy-workers.yml-only PRs (totaldrop#706)", () => {
