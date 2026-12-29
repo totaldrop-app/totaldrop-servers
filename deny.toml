@@ -6,6 +6,7 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+unmaintained = "all"
 # No advisory is ignored. An ignore requires a documented rationale and a
 # clear condition for removal.
 ignore = []
