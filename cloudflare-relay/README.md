@@ -1,6 +1,6 @@
 # TotalDrop relay on Cloudflare Workers
 
-This is the production relay for `relay.totaldrop.app`. It speaks the same protocol as the Rust relay in `../rust-shared/totaldrop-relay` (see `crates/totaldrop-proto/src/relay.rs`), and the same end-to-end tests run against both, in CI whenever a Worker, a Rust server or the client crates change (`.github/workflows/ci.yml`). Against a Worker a few checks are weaker: byte counts are not read and STUN is not tried. Licensed AGPL-3.0-or-later.
+This is the production relay for `relay.totaldrop.app`. It speaks the same protocol as the Rust relay in `../rust-shared/totaldrop-relay` (see `crates/totaldrop-proto/src/relay.rs`), and the same end-to-end tests (`end_to_end`) run against both in `totaldrop-app/totaldrop`'s `.github/workflows/server.yml` (not in `totaldrop-servers`'s `.github/workflows/ci.yml`). Against a Worker a few checks are weaker: byte counts are not read and STUN is not tried. Licensed AGPL-3.0-or-later.
 
 | Path | What it does |
 | --- | --- |
@@ -29,15 +29,20 @@ TOTALDROP_TEST_RELAY=ws://127.0.0.1:8798/v0/relay cargo test -p totaldrop-cli --
 ## Deploy
 
 Deploys run from CI, from `main` only, after the owner approves them in the
-`cloudflare` environment (`.github/workflows/deploy-workers.yml`). A health probe
-(`rust-shared/tools/probe.mjs relay`) follows every deploy. Setup and rollback
-are in [docs/surec.md](../../docs/surec.md), section "Dağıtım".
+`cloudflare` environment (`.github/workflows/deploy-workers.yml`). Automatic
+deploys trigger only on runtime-relevant inputs (`src/**`, `wrangler.jsonc`,
+`tsconfig.json`, and `rust-shared/tools/probe.mjs`); `devDependencies`, test,
+and doc-only changes skip automatic deploys and can be deployed manually via
+`workflow_dispatch`. A health probe (`rust-shared/tools/probe.mjs relay`)
+follows every deploy. Setup and rollback are in
+[docs/surec.md](https://github.com/totaldrop-app/totaldrop/blob/main/docs/surec.md),
+section "Dağıtım".
 
 The route in `wrangler.jsonc` attaches the Worker to the custom domain `relay.totaldrop.app`. Cloudflare creates the DNS record itself.
 
 ## Edge rate limit
 
-Anyone can sign in to the relay with any key, and nothing in the Worker limits how many pairs one address opens. So a rate limiting rule at Cloudflare's edge, on the `totaldrop.app` zone, turns away an address that opens connections too fast (#510). It lives in the dashboard (Security → Security rules → Rate limiting rules), not in `wrangler.jsonc`, so this section is its record. Change the two together; `rust-shared/tools/check-relay-ratelimit.mjs` checks this table in CI and compares it with the live zone ruleset each day and after each relay deploy (`totaldrop-app/totaldrop`'s `relay-ratelimit.yml` (until cutover), #526).
+Anyone can sign in to the relay with any key, and nothing in the Worker limits how many pairs one address opens. So a rate limiting rule at Cloudflare's edge, on the `totaldrop.app` zone, turns away an address that opens connections too fast (#510). It lives in the dashboard (Security → Security rules → Rate limiting rules), not in `wrangler.jsonc`, so this section is its record. Change the two together; `rust-shared/tools/check-relay-ratelimit.mjs` checks this table offline (without `--live`) in `.github/workflows/deploy-workers.yml` (`verify` before deploy), while live zone drift checks (`--live`, daily and post-deploy) stay in `totaldrop-app/totaldrop`'s `relay-ratelimit.yml` and `deploy.yml` until cutover (#526).
 
 | Setting | Value |
 | --- | --- |
@@ -54,4 +59,4 @@ Anyone can sign in to the relay with any key, and nothing in the Worker limits h
 - A self-hosted relay (`rust-shared/totaldrop-relay`) has no per-IP connection limit of its own; put one at its reverse proxy.
 - Cloudflare records each blocked request in the zone's Security Events (sampled; source IP, path, time and rule), kept for at least 31 days (Cloudflare documents this as a minimum and gives no deletion date). Requests the rule lets through are not recorded by it, though any request can appear in the zone's sampled request analytics, which the [privacy policy](https://totaldrop.app/privacy) describes.
 - Checked on 13 November 2026, with the project lead's approval: 300 parallel requests from a machine that sends from about six addresses got 164 × 200 and 136 × 429; a single request four seconds later got 200.
-- Drift check (#526): `totaldrop-app/totaldrop`'s `relay-ratelimit.yml` (until cutover) (daily and manual, scoped to the `main`-only `cloudflare-read` environment) and the post-deploy relay step in `.github/workflows/deploy-workers.yml` (scoped to `cloudflare`) run `node rust-shared/tools/check-relay-ratelimit.mjs --live` against `GET /zones/<id>/rulesets/phases/http_ratelimit/entrypoint`, sending no traffic to `relay.totaldrop.app`. Configure `CLOUDFLARE_WAF_READ_TOKEN` as an environment secret in `cloudflare-read` (and `cloudflare` for post-deploy verification) using a read-only Cloudflare API token scoped to the `totaldrop.app` zone with `Zone → Zone WAF: Read` (plus `Zone → Zone: Read` only when `CLOUDFLARE_ZONE_ID` is unset); `CLOUDFLARE_API_TOKEN` stays in `deploy.yml` only.
+- Drift check (#526): `totaldrop-app/totaldrop`'s `relay-ratelimit.yml` (daily and manual, scoped to the `main`-only `cloudflare-read` environment) and the post-deploy relay step in `totaldrop-app/totaldrop`'s `.github/workflows/deploy.yml` (scoped to `cloudflare`) run `node server/tools/check-relay-ratelimit.mjs --live` against `GET /zones/<id>/rulesets/phases/http_ratelimit/entrypoint`, sending no traffic to `relay.totaldrop.app`. In `totaldrop-servers`, `.github/workflows/deploy-workers.yml` runs `node rust-shared/tools/check-relay-ratelimit.mjs` offline (without `--live`) in `verify` before deploy and does not run the `--live` check post-deploy yet. Configure `CLOUDFLARE_WAF_READ_TOKEN` as an environment secret in `cloudflare-read` (and `cloudflare` for post-deploy verification) using a read-only Cloudflare API token scoped to the `totaldrop.app` zone with `Zone → Zone WAF: Read` (plus `Zone → Zone: Read` only when `CLOUDFLARE_ZONE_ID` is unset); `CLOUDFLARE_API_TOKEN` stays in `deploy.yml` only.

@@ -16,7 +16,7 @@
 
 </div>
 
-Standalone server and edge-worker repository for [TotalDrop](https://totaldrop.app), reconciled with `totaldrop-app/totaldrop` (`server/*` and `crates/totaldrop-proto`, including `#768` / ADR 0027 CBOR/DoS hardening, `mail-worker`, and `fuzz/resolve_client_ip`). Automatic deploys stay gated behind `CLOUDFLARE_DEPLOY_ENABLED=true`; `totaldrop-app/totaldrop` remains the active production deploy source until cutover. This repository packages both production Cloudflare Workers and self-hostable Rust daemons, together with isolated per-architecture Linux systemd and NAS/Homelab OCI deployment units.
+Standalone server and edge-worker repository for [TotalDrop](https://totaldrop.app), reconciled with `totaldrop-app/totaldrop` commit `03708f322456c1845a06f8c04c907f2a2f2ea788` (PR `#21`: `server/*` and `crates/totaldrop-proto`, including `#768` / ADR 0027 CBOR/DoS hardening, `mail-worker`, and `fuzz/resolve_client_ip`). Automatic deploys stay gated behind `CLOUDFLARE_DEPLOY_ENABLED=true`; `totaldrop-app/totaldrop` remains the active production deploy source until cutover. This repository packages both production Cloudflare Workers and self-hostable Rust daemons, together with isolated per-architecture Linux systemd and NAS/Homelab OCI deployment units.
 
 All rendezvous and relay implementations are zero-log, keep state strictly in memory or ephemeral per-transfer objects, reject browser WebSockets carrying an `Origin` header with HTTP `403` (`#450`), and never inspect end-to-end encrypted payloads.
 
