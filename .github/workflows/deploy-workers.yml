@@ -11,8 +11,9 @@ on:
     # tools/test-deploy-triggers.mjs), so devDependency bumps
     # (wrangler, @cloudflare/workers-types, @types/node), tests, and
     # README edits skip automatic deploys instead of blocking the
-    # `cloudflare` environment queue; use workflow_dispatch to redeploy
-    # manually after a toolchain update (totaldrop#706).
+    # `cloudflare` environment queue; use workflow_dispatch (with
+    # CLOUDFLARE_DEPLOY_ENABLED=true) to redeploy manually after a
+    # toolchain update (totaldrop#706).
     paths:
       - cloudflare-rendezvous/src/**
       - cloudflare-rendezvous/wrangler.jsonc
@@ -115,7 +116,7 @@ jobs:
     needs: [targets, verify]
     if: >-
       needs.verify.result == 'success' &&
-      (github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_DEPLOY_ENABLED == 'true')
+      vars.CLOUDFLARE_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: cloudflare
