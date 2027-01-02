@@ -1,6 +1,6 @@
 # TotalDrop rendezvous on Cloudflare Workers
 
-This is the production rendezvous server for `rendezvous.totaldrop.app`. It speaks exactly the same protocol as the Rust server in `../rust-shared/totaldrop-rendezvous`, and the same end-to-end tests run against both, in CI whenever a Worker, a Rust server or the client crates change (`.github/workflows/ci.yml`). Against a Worker a few checks are weaker: byte counts are not read and STUN is not tried. Licensed AGPL-3.0-or-later.
+This is the production rendezvous server for `rendezvous.totaldrop.app`. It speaks exactly the same protocol as the Rust server in `../rust-shared/totaldrop-rendezvous`, and the same end-to-end tests (`end_to_end`) run against both in `totaldrop-app/totaldrop`'s `.github/workflows/server.yml` (not in `totaldrop-servers`'s `.github/workflows/ci.yml`). Against a Worker a few checks are weaker: byte counts are not read and STUN is not tried. Licensed AGPL-3.0-or-later.
 
 | Path | What it does |
 | --- | --- |
@@ -36,8 +36,13 @@ TOTALDROP_TEST_SERVER_LIMITED=ws://127.0.0.1:8789 cargo test -p totaldrop-cli --
 ## Deploy
 
 Deploys run from CI, from `main` only, after the owner approves them in the
-`cloudflare` environment (`.github/workflows/deploy-workers.yml`). A health probe
-(`rust-shared/tools/probe.mjs rendezvous`) follows every deploy. Setup and rollback
-are in [https://github.com/totaldrop-app/totaldrop/blob/main/docs/surec.md](../../https://github.com/totaldrop-app/totaldrop/blob/main/docs/surec.md), section "Dağıtım".
+`cloudflare` environment (`.github/workflows/deploy-workers.yml`). Automatic
+deploys trigger only on runtime-relevant inputs (`src/**`, `wrangler.jsonc`,
+`tsconfig.json`, and `rust-shared/tools/probe.mjs`); `devDependencies`, test,
+and doc-only changes skip automatic deploys and can be deployed manually via
+`workflow_dispatch`. A health probe (`rust-shared/tools/probe.mjs rendezvous`)
+follows every deploy. Setup and rollback are in
+[docs/surec.md](https://github.com/totaldrop-app/totaldrop/blob/main/docs/surec.md),
+section "Dağıtım".
 
 The route in `wrangler.jsonc` attaches the Worker to the custom domain `rendezvous.totaldrop.app`. Cloudflare creates the DNS record itself.

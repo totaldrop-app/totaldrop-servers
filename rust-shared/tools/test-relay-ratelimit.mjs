@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The TotalDrop Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// node --test server/tools/test-relay-ratelimit.mjs
+// node --test rust-shared/tools/test-relay-ratelimit.mjs
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
