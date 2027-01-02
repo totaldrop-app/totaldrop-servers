@@ -110,7 +110,7 @@ test("target-linux-arm64/build.sh does not fall back to glibc linker for --musl"
   assert.doesNotMatch(script, /CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=aarch64-linux-gnu-gcc/);
 });
 
-test("Cloudflare Workers lock wrangler >= 4.171.0 (manifest matches lockfile) with ws >= 8.23.1 + sha512 and deploy uses local binary", () => {
+test("Cloudflare Workers lock wrangler >= 4.171.0 (manifest matches lockfile) with ws >= 8.23.4 + sha512 and deploy uses local binary", () => {
   for (const dir of ["cloudflare-rendezvous", "cloudflare-relay", "cloudflare-mail"]) {
     const pkg = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
     assert.ok(semverGte(pkg.devDependencies.wrangler, "4.171.0"), `${dir} wrangler must be >= 4.171.0`);
@@ -122,8 +122,8 @@ test("Cloudflare Workers lock wrangler >= 4.171.0 (manifest matches lockfile) wi
     assert.ok(wsEntries.length > 0, `${dir} lockfile missing ws`);
     for (const [name, meta] of wsEntries) {
       assert.ok(
-        typeof meta.version === "string" && semverGte(meta.version, "8.23.1"),
-        `${dir} ${name} must resolve ws >= 8.23.1, got ${meta.version}`,
+        typeof meta.version === "string" && semverGte(meta.version, "8.23.4"),
+        `${dir} ${name} must resolve ws >= 8.23.4, got ${meta.version}`,
       );
       assert.ok(
         typeof meta.integrity === "string" && meta.integrity.startsWith("sha512-"),
