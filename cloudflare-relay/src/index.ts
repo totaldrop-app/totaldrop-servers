@@ -13,7 +13,8 @@
 //
 // The Worker keeps no state and logs nothing.
 
-import { Pair, parsePairName } from "./pair";
+import { Pair } from "./pair.ts";
+import { handleRelayRequest, parseBooleanFlag } from "./pair-core.ts";
 
 export { Pair };
 
@@ -24,26 +25,16 @@ export interface Env {
    * hosted cap in `wrangler.jsonc` once a pre-flight client release ships). */
   SESSION_BYTES?: string;
   SESSION_TIME_MS?: string;
+  /** Opt-in strict pre-auth mode (`"1"` / `"true"`): reject WebSocket upgrades
+   * omitting `X-TotalDrop-Auth` with HTTP 403 at the edge before waking a Pair
+   * Durable Object. Leave unset until updated client binaries ship. */
+  REQUIRE_CONNECT_AUTH?: string;
 }
-
-const PREFIX = "/v0/relay/";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
-    const upgrade = request.headers.get("Upgrade")?.toLowerCase() === "websocket";
-    if (request.method !== "GET") return new Response(null, { status: 405 });
-    // A web page's WebSocket always carries Origin; the apps and the
-    // command line never send it (#450).
-    if (upgrade && request.headers.has("Origin")) {
-      return new Response("browsers are not served\n", { status: 403 });
-    }
-    if (!url.pathname.startsWith(PREFIX)) {
-      return new Response("TotalDrop relay", { status: upgrade ? 404 : 200 });
-    }
-    const name = url.pathname.slice(PREFIX.length);
-    if (!upgrade) return new Response(null, { status: 400 });
-    if (!parsePairName(name)) return new Response("not found\n", { status: 404 });
-    return env.PAIR.getByName(name).fetch(request);
+    return handleRelayRequest(request, env.PAIR, undefined, {
+      requireConnectAuth: parseBooleanFlag(env.REQUIRE_CONNECT_AUTH),
+    });
   },
 } satisfies ExportedHandler<Env>;
