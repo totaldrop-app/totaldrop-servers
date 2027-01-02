@@ -142,9 +142,38 @@ test("ci.yml gate uses always() so cancelled runs cannot skip the required check
   assert.match(ci, /  gate:\r?\n    name: CI\r?\n    if: always\(\)\r?\n/);
 });
 
+function extractDeployIf(wf) {
+  const start = wf.search(/^  deploy:\r?$/m);
+  assert.notEqual(start, -1, "workflow missing deploy job");
+  const rest = wf.slice(start + 1);
+  const nextJob = rest.search(/^  [A-Za-z0-9_-]+:\r?$/m);
+  const block = nextJob === -1 ? rest : rest.slice(0, nextJob);
+  assert.match(block, /^    environment:\s*cloudflare\r?$/m, "deploy job must target cloudflare environment");
+  const ifMatch = block.match(/^    if:[ \t]*(.*)$/m);
+  assert.ok(ifMatch, "deploy job missing if condition");
+  let expr = ifMatch[1].trim();
+  if (/^[>|][+-]?$/.test(expr)) {
+    const after = block.slice(ifMatch.index + ifMatch[0].length);
+    const lines = [];
+    for (const line of after.split(/\r?\n/)) {
+      if (!line) continue;
+      if (/^      /.test(line)) {
+        lines.push(line.trim());
+      } else {
+        break;
+      }
+    }
+    expr = lines.join(" ");
+  }
+  return expr;
+}
+
 test("deploy-workers.yml gates push deploys and wrangler.jsonc disables logs and dev endpoints", () => {
   const deployWf = readFileSync(join(root, ".github", "workflows", "deploy-workers.yml"), "utf8");
-  assert.match(deployWf, /vars\.CLOUDFLARE_DEPLOY_ENABLED == 'true'/);
+  const deployIf = extractDeployIf(deployWf);
+  assert.match(deployIf, /\bvars\.CLOUDFLARE_DEPLOY_ENABLED == 'true'/);
+  assert.doesNotMatch(deployIf, /\|\|/);
+  assert.doesNotMatch(deployIf, /\bworkflow_dispatch\b/);
   assert.match(deployWf, /MAIL_FORWARD_TO/);
   assert.match(deployWf, /0o600/);
 
